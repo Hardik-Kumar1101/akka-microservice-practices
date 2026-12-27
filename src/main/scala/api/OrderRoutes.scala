@@ -2,53 +2,62 @@
 package api
 
 import akka.actor.typed.{ActorRef, ActorSystem, Scheduler}
-import akka.actor.typed.scaladsl.AskPattern._
-import akka.util.Timeout
-
-import akka.http.scaladsl.server.Directives._
+import akka.actor.typed.scaladsl.AskPattern.*
+import akka.http.scaladsl.server.Directives.*
 import akka.http.scaladsl.server.Route
 import akka.http.scaladsl.model.StatusCodes
-import akka.http.scaladsl.marshallers.sprayjson.SprayJsonSupport._
-
+import akka.util.Timeout
 import messages.OrderMessages
-import domain.{Order, OrderError, ValidationError, PersistenceError}
 
-import scala.concurrent.duration._
+import scala.concurrent.{ExecutionContext, Future}
+import scala.concurrent.duration.*
+import akka.http.scaladsl.marshallers.sprayjson.SprayJsonSupport._
+import api.OrderJsonFormats._
 
 class OrderRoutes(
                    orderActor: ActorRef[OrderMessages.Command]
-                 )(implicit system: ActorSystem[_])
-  extends OrderJsonFormats {
+                 )(implicit system: ActorSystem[_]) {
 
-  implicit val timeout: Timeout = 3.seconds
+  implicit val timeout: Timeout = 5.seconds
+
   implicit val scheduler: Scheduler = system.scheduler
 
+  implicit val executionContext: ExecutionContext =
+    system.executionContext
+
   val routes: Route =
+
     pathPrefix("orders") {
+
       pathEndOrSingleSlash {
+
         post {
           entity(as[CreateOrderRequest]) { request =>
 
-            val response =
-              orderActor.ask[Either[OrderError, Order]](
-                replyTo =>
-                  OrderMessages.CreateOrder(
-                    request.customerId,
-                    request.amount,
-                    replyTo
-                  )
-              )
+            val response: Future[OrderMessages.Response] =
+              orderActor.ask { replyTo =>
+                OrderMessages.CreateOrder(
+                  request.customerId,
+                  request.productName,
+                  request.quantity,
+                  request.amount,
+                  replyTo
+                )
+              }
 
             onSuccess(response) {
 
-              case Right(order) => complete(StatusCodes.Created, order)
+              case OrderMessages.OrderCreated(order) =>
 
-              case Left(error: ValidationError) => complete(StatusCodes.BadRequest, error.message)
-
-              case Left(error: PersistenceError) =>
                 complete(
-                  StatusCodes.InternalServerError,
-                  error.message
+                  StatusCodes.Created -> order
+                )
+
+              case OrderMessages.OrderFailed(error) =>
+
+                complete(
+                  StatusCodes.BadRequest ->
+                    ErrorResponse(error.message)
                 )
             }
           }
