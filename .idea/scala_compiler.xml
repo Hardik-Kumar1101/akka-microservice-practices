@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="ScalaCompilerConfiguration">
+    <option name="separateProdTestSources" value="true" />
+    <profile name="sbt 1" modules="Akka-Microservice-Practices,Akka-Microservice-Practices.main,Akka-Microservice-Practices.test,akka-learning,akka-learning.main,akka-learning.test,akka-microservice-practices,akka-microservice-practices.main,akka-microservice-practices.test" />
+  </component>
+</project>
